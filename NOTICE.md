@@ -4,22 +4,34 @@ This project is a modified version of windsgone/TabRenameWiz (https://github.com
 
 The upstream README states "MIT License". The upstream repository does not include a LICENSE file or a named copyright holder. This notice preserves that attribution. Treat the licensing as unconfirmed until the upstream author supplies license text.
 
-## Changes from upstream (phase 1)
+## Changes from upstream
+
+### Phase 1 (7b60f1b)
 
 - background.js: title guard (a MutationObserver on the document head re-applies the saved title if a site rewrites it).
 - background.js: navigation events from sub-frames are ignored, so an iframe URL can no longer rename the tab.
 - urlMatcher.js: saved URLs are HTML-escaped before rendering in the popup.
 - settings.js: the settings table is built with textContent and DOM nodes instead of innerHTML.
 
+### Phase 2 (version 1.5.0)
+
+- Rules are saved under the URL without query string, fragment or userinfo (scheme, host and path only). Matching checks both the full and the stripped page URL, so existing rules keep working.
+- Regex match rule (lowest priority). Invalid patterns never match, and the popup refuses to save them.
+- New utils/matching.js holds the matching logic, the title guard and URL normalization. The background script is now an ES module.
+- popup.js: applies the title guard on save, so a rename holds immediately. Removed dead code (saveSettings, getOriginalState, a duplicate matcher). Fixed showMessage, which blanked all status messages and marked every message as an error.
+- settings.js: export rules to JSON, import rules from JSON (validated: known rule types only, string fields only, prototype keys rejected), and a tool that removes query strings from already-saved rules.
+- manifest.json: version 1.5.0 and background type module.
+
 ## Not changed
 
-- Permissions (tabs, scripting, activeTab, storage, webNavigation, <all_urls>).
-- Storage format (chrome.storage.local: tabHistory, faviconHistory, frequentlyUsedEmojis).
+- Permissions, including <all_urls> host access. Narrowing it needs a per-site permission flow and is deferred.
+- Storage format (chrome.storage.local: tabHistory, faviconHistory, frequentlyUsedEmojis). Imported and exported files use the same shape.
 - No network code was added; the extension still makes no requests of its own.
 
-## Planned (phase 2)
+## Known limits
 
-- Strip query strings and fragments before saving URLs.
-- Regex match mode.
-- JSON import and export of rules.
-- Narrow host access.
+- Not tested in a browser as of this commit.
+- The popup's rule selector now has five options; the stylesheet was written for four, so the layout may need a CSS tweak.
+- The label for the regex option falls back to English because no locale entry was added.
+- Rules saved in older versions keep their query strings until you run "Remove query strings from saved rules" in settings.
+- A badly written regex can be slow, because it runs in the extension on every page event.

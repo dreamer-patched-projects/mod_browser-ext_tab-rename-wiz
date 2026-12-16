@@ -1,6 +1,5 @@
 // Modified from windsgone/TabRenameWiz 1.4.0 (46a9a04). See NOTICE.md.
-
-const RULE_PRIORITY = { equals: 1, startsWith: 2, endsWith: 3, contains: 4 };
+import { pickBestRule, installTitleGuard } from './utils/matching.js';
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status === 'complete' && tab.url) {
@@ -34,63 +33,17 @@ function isProtectedPage(url) {
          url.startsWith('chrome-extension://');
 }
 
-function isUrlMatched(currentUrl, targetUrl, matchRule) {
-  if (!currentUrl || !targetUrl) {
-    return false;
-  }
-  switch (matchRule) {
-    case 'startsWith':
-      return currentUrl.startsWith(targetUrl);
-    case 'endsWith':
-      return currentUrl.endsWith(targetUrl);
-    case 'contains':
-      return currentUrl.includes(targetUrl);
-    case 'equals':
-    default:
-      return currentUrl === targetUrl;
-  }
-}
-
 function applyCustomizations(tabId, url) {
   if (!url || isProtectedPage(url)) {
     return;
   }
 
   chrome.storage.local.get(['tabHistory', 'faviconHistory'], function (result) {
-    const tabHistory = result.tabHistory || {};
     const faviconHistory = result.faviconHistory || {};
-
-    const matchedSettings = [];
-    Object.entries(tabHistory).forEach(([savedUrl, item]) => {
-      if (isUrlMatched(url, item.customUrl || savedUrl, item.matchRule || 'equals')) {
-        matchedSettings.push({
-          ...item,
-          savedUrl,
-          timestamp: item.timestamp || Date.now()
-        });
-      }
-    });
-
-    if (matchedSettings.length === 0) {
+    const topSetting = pickBestRule(url, result.tabHistory || {});
+    if (!topSetting) {
       return;
     }
-
-    // Priority: rule type, then longer URL, then newer timestamp.
-    matchedSettings.sort((a, b) => {
-      const priorityA = RULE_PRIORITY[a.matchRule || 'equals'];
-      const priorityB = RULE_PRIORITY[b.matchRule || 'equals'];
-      if (priorityA !== priorityB) {
-        return priorityA - priorityB;
-      }
-      const lengthA = (a.customUrl || a.savedUrl).length;
-      const lengthB = (b.customUrl || b.savedUrl).length;
-      if (lengthA !== lengthB) {
-        return lengthB - lengthA;
-      }
-      return b.timestamp - a.timestamp;
-    });
-
-    const topSetting = matchedSettings[0];
     const savedUrl = topSetting.savedUrl;
 
     if (faviconHistory[savedUrl] && faviconHistory[savedUrl].emoji) {
@@ -133,23 +86,9 @@ function applyCustomizations(tabId, url) {
       }).catch(() => {});
     }
 
-    // Title guard: set the title and re-apply it if the site rewrites it.
     chrome.scripting.executeScript({
       target: { tabId: tabId },
-      func: (title) => {
-        if (window.__trwTitleGuard) window.__trwTitleGuard.disconnect();
-        const apply = () => {
-          if (document.title !== title) document.title = title;
-        };
-        apply();
-        const guard = new MutationObserver(apply);
-        guard.observe(document.head || document.documentElement, {
-          childList: true,
-          subtree: true,
-          characterData: true
-        });
-        window.__trwTitleGuard = guard;
-      },
+      func: installTitleGuard,
       args: [topSetting.newTitle]
     }).catch(() => {});
   });

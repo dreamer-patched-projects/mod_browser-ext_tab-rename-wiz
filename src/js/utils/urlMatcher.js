@@ -1,20 +1,15 @@
 /**
- * URL match rules and the match-rule UI.
- * Modified from windsgone/TabRenameWiz 1.4.0 (46a9a04): saved URLs are HTML-escaped. See NOTICE.md.
+ * Match-rule UI. Matching logic lives in matching.js.
+ * Modified from windsgone/TabRenameWiz 1.4.0 (46a9a04): saved URLs are HTML-escaped; regex rule added. See NOTICE.md.
  */
-
-const MATCH_RULES = {
-  EQUALS: 'equals',
-  STARTS_WITH: 'startsWith',
-  ENDS_WITH: 'endsWith',
-  CONTAINS: 'contains'
-};
+import { MATCH_RULES, isUrlMatched } from './matching.js';
 
 const MATCH_RULE_I18N_KEYS = {
   [MATCH_RULES.EQUALS]: 'matchRuleEquals',
   [MATCH_RULES.STARTS_WITH]: 'matchRuleStartsWith',
   [MATCH_RULES.ENDS_WITH]: 'matchRuleEndsWith',
-  [MATCH_RULES.CONTAINS]: 'matchRuleContains'
+  [MATCH_RULES.CONTAINS]: 'matchRuleContains',
+  [MATCH_RULES.REGEX]: 'matchRuleRegex'
 };
 
 const DEFAULT_I18N_TEXTS = {
@@ -22,6 +17,7 @@ const DEFAULT_I18N_TEXTS = {
   matchRuleStartsWith: 'starts with',
   matchRuleEndsWith: 'ends with',
   matchRuleContains: 'contains',
+  matchRuleRegex: 'regex',
   urlMatchRuleTitle: 'URL',
   urlMatchRuleExpand: 'Edit rule',
   urlMatchRuleCollapse: 'Collapse',
@@ -40,27 +36,13 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-function getMatchRuleText(rule) {
-  const key = MATCH_RULE_I18N_KEYS[rule] || MATCH_RULE_I18N_KEYS[MATCH_RULES.EQUALS];
+function getI18nText(key) {
   return chrome.i18n.getMessage(key) || DEFAULT_I18N_TEXTS[key];
 }
 
-function isUrlMatched(currentUrl, targetUrl, matchRule) {
-  if (!currentUrl || !targetUrl) {
-    return false;
-  }
-
-  switch (matchRule) {
-    case MATCH_RULES.STARTS_WITH:
-      return currentUrl.startsWith(targetUrl);
-    case MATCH_RULES.ENDS_WITH:
-      return currentUrl.endsWith(targetUrl);
-    case MATCH_RULES.CONTAINS:
-      return currentUrl.includes(targetUrl);
-    case MATCH_RULES.EQUALS:
-    default:
-      return currentUrl === targetUrl;
-  }
+function getMatchRuleText(rule) {
+  const key = MATCH_RULE_I18N_KEYS[rule] || MATCH_RULE_I18N_KEYS[MATCH_RULES.EQUALS];
+  return getI18nText(key);
 }
 
 function createUrlMatcherUI(container, initialState = {}, onChange = () => {}) {
@@ -158,10 +140,6 @@ function createUrlMatcherUI(container, initialState = {}, onChange = () => {}) {
   function collapse() {
     state.expanded = false;
     updateUI();
-  }
-
-  function getI18nText(key) {
-    return chrome.i18n.getMessage(key) || DEFAULT_I18N_TEXTS[key];
   }
 
   function setState(newState) {

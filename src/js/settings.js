@@ -1,160 +1,163 @@
+// Modified from windsgone/TabRenameWiz 1.4.0 (46a9a04): table built with DOM nodes and textContent. See NOTICE.md.
+
 document.addEventListener('DOMContentLoaded', function() {
-    try {
-        // 初始化 i18n
-        initI18n();
-        
-        // 设置页面标题
-        document.title = chrome.i18n.getMessage('settingsTitle');
-        
-        loadHistory();
-    } catch (error) {
-        console.error('初始化页面时发生错误:', error);
-    }
+  try {
+    initI18n();
+    document.title = chrome.i18n.getMessage('settingsTitle');
+    loadHistory();
+  } catch (error) {
+    console.error('Settings init failed:', error);
+  }
 });
 
-/**
- * 初始化i18n文本
- */
 function initI18n() {
-    document.querySelectorAll('[data-i18n]').forEach(element => {
-        const message = element.getAttribute('data-i18n');
-        element.textContent = chrome.i18n.getMessage(message);
-    });
+  document.querySelectorAll('[data-i18n]').forEach(element => {
+    const message = element.getAttribute('data-i18n');
+    element.textContent = chrome.i18n.getMessage(message);
+  });
 }
 
 function loadHistory() {
-    chrome.storage.local.get(['tabHistory', 'faviconHistory'], function(result) {
+  chrome.storage.local.get(['tabHistory', 'faviconHistory'], function(result) {
+    try {
+      const history = result.tabHistory || {};
+      const faviconHistory = result.faviconHistory || {};
+      const tbody = document.querySelector('#historyTable tbody');
+
+      if (!tbody) {
+        return;
+      }
+
+      tbody.textContent = '';
+
+      Object.entries(history).forEach(([url, item], index) => {
         try {
-            const history = result.tabHistory || {};
-            const faviconHistory = result.faviconHistory || {};
-            const tbody = document.querySelector('#historyTable tbody');
-            
-            if (!tbody) {
-                return;
-            }
-            
-            tbody.innerHTML = '';
-            
-            Object.entries(history).forEach(([url, item], index) => {
-                try {
-                    const row = createTableRow(url, item, index, faviconHistory[url]);
-                    tbody.appendChild(row);
-                } catch (error) {
-                }
-            });
-            
-            attachDeleteHandlers();
-            
-            // 重新初始化i18n，确保新添加的元素也能显示正确的多语言文本
-            initI18n();
-            
+          tbody.appendChild(createTableRow(url, item, index, faviconHistory[url]));
         } catch (error) {
+          console.error('Row render failed:', error);
         }
-    });
+      });
+
+      attachDeleteHandlers();
+      initI18n();
+    } catch (error) {
+      console.error('History load failed:', error);
+    }
+  });
+}
+
+function isSafeImageSrc(src) {
+  return typeof src === 'string' && /^(https?:|data:image\/)/i.test(src);
 }
 
 function createTableRow(url, item, index, faviconData) {
-    const row = document.createElement('tr');
-    
-    // 创建 favicon 显示元素
-    const originalFavicon = document.createElement('div');
-    originalFavicon.className = 'favicon-display';
-    if (item.originalFaviconUrl) {
-        originalFavicon.innerHTML = `<img src="${item.originalFaviconUrl}" alt="original favicon">`;
-    }
+  const row = document.createElement('tr');
 
-    const newFavicon = document.createElement('div');
-    newFavicon.className = 'favicon-display';
-    if (faviconData && faviconData.emoji) {
-        newFavicon.innerHTML = `<div class="emoji-favicon">${faviconData.emoji}</div>`;
-    }
+  const addCell = (text, className) => {
+    const td = document.createElement('td');
+    if (className) td.className = className;
+    if (text !== undefined) td.textContent = text;
+    row.appendChild(td);
+    return td;
+  };
 
-    // 获取匹配规则文本
-    const matchRuleText = getMatchRuleText(item.matchRule || 'equals');
-    
-    // 使用自定义URL或原始URL
-    const displayUrl = item.customUrl || url;
+  addCell(String(index + 1));
+  addCell(item.originalTitle || '');
+  addCell(item.newTitle || '');
 
-    const deleteButton = document.createElement('button');
-    deleteButton.className = 'delete-btn';
-    deleteButton.setAttribute('data-url', url);
-    deleteButton.textContent = chrome.i18n.getMessage('deleteButton');
+  const originalCell = addCell(undefined, 'favicon-cell');
+  const originalFavicon = document.createElement('div');
+  originalFavicon.className = 'favicon-display';
+  if (isSafeImageSrc(item.originalFaviconUrl)) {
+    const img = document.createElement('img');
+    img.alt = 'original favicon';
+    img.src = item.originalFaviconUrl;
+    originalFavicon.appendChild(img);
+  }
+  originalCell.appendChild(originalFavicon);
 
-    row.innerHTML = `
-        <td>${index + 1}</td>
-        <td>${item.originalTitle || ''}</td>
-        <td>${item.newTitle || ''}</td>
-        <td class="favicon-cell"></td>
-        <td class="favicon-cell"></td>
-        <td><span class="match-rule">${matchRuleText}</span></td>
-        <td>${displayUrl}</td>
-        <td></td>
-    `;
+  const newCell = addCell(undefined, 'favicon-cell');
+  const newFavicon = document.createElement('div');
+  newFavicon.className = 'favicon-display';
+  if (faviconData && faviconData.emoji) {
+    const emojiDiv = document.createElement('div');
+    emojiDiv.className = 'emoji-favicon';
+    emojiDiv.textContent = faviconData.emoji;
+    newFavicon.appendChild(emojiDiv);
+  }
+  newCell.appendChild(newFavicon);
 
-    row.querySelector('td:nth-child(4)').appendChild(originalFavicon);
-    row.querySelector('td:nth-child(5)').appendChild(newFavicon);
-    row.querySelector('td:last-child').appendChild(deleteButton);
-    
-    return row;
+  const ruleCell = addCell(undefined);
+  const ruleSpan = document.createElement('span');
+  ruleSpan.className = 'match-rule';
+  ruleSpan.textContent = getMatchRuleText(item.matchRule || 'equals');
+  ruleCell.appendChild(ruleSpan);
+
+  addCell(item.customUrl || url);
+
+  const deleteCell = addCell(undefined);
+  const deleteButton = document.createElement('button');
+  deleteButton.className = 'delete-btn';
+  deleteButton.setAttribute('data-url', url);
+  deleteButton.textContent = chrome.i18n.getMessage('deleteButton');
+  deleteCell.appendChild(deleteButton);
+
+  return row;
 }
 
-/**
- * 获取匹配规则的显示文本
- * @param {string} rule 匹配规则
- * @returns {string} 匹配规则的显示文本
- */
 function getMatchRuleText(rule) {
-    const ruleKeys = {
-        'equals': 'matchRuleEquals',
-        'startsWith': 'matchRuleStartsWith',
-        'endsWith': 'matchRuleEndsWith',
-        'contains': 'matchRuleContains'
-    };
-    
-    const key = ruleKeys[rule] || ruleKeys['equals'];
-    return chrome.i18n.getMessage(key);
+  const ruleKeys = {
+    'equals': 'matchRuleEquals',
+    'startsWith': 'matchRuleStartsWith',
+    'endsWith': 'matchRuleEndsWith',
+    'contains': 'matchRuleContains'
+  };
+
+  const key = ruleKeys[rule] || ruleKeys['equals'];
+  return chrome.i18n.getMessage(key);
 }
 
 function attachDeleteHandlers() {
-    document.querySelectorAll('.delete-btn').forEach(btn => {
-        btn.addEventListener('click', function(e) {
-            e.preventDefault();
-            const url = this.getAttribute('data-url');
-            
-            if (url && confirm(chrome.i18n.getMessage('deleteConfirm'))) {
-                deleteRecord(url);
-            }
-        });
+  document.querySelectorAll('.delete-btn').forEach(btn => {
+    btn.addEventListener('click', function(e) {
+      e.preventDefault();
+      const url = this.getAttribute('data-url');
+
+      if (url && confirm(chrome.i18n.getMessage('deleteConfirm'))) {
+        deleteRecord(url);
+      }
     });
+  });
 }
 
 function deleteRecord(url) {
-    if (!url) {
+  if (!url) {
+    return;
+  }
+
+  chrome.storage.local.get(['tabHistory', 'faviconHistory'], function(result) {
+    try {
+      const tabHistory = result.tabHistory || {};
+      const faviconHistory = result.faviconHistory || {};
+
+      if (!(url in tabHistory)) {
         return;
-    }
-    
-    chrome.storage.local.get(['tabHistory', 'faviconHistory'], function(result) {
-        try {
-            const tabHistory = result.tabHistory || {};
-            const faviconHistory = result.faviconHistory || {};
-            
-            if (!(url in tabHistory)) {
-                return;
-            }
-            
-            delete tabHistory[url];
-            delete faviconHistory[url];
-            
-            chrome.storage.local.set({
-                tabHistory: tabHistory,
-                faviconHistory: faviconHistory
-            }, function() {
-                if (chrome.runtime.lastError) {
-                    return;
-                }
-                loadHistory();
-            });
-        } catch (error) {
+      }
+
+      delete tabHistory[url];
+      delete faviconHistory[url];
+
+      chrome.storage.local.set({
+        tabHistory: tabHistory,
+        faviconHistory: faviconHistory
+      }, function() {
+        if (chrome.runtime.lastError) {
+          return;
         }
-    });
-} 
+        loadHistory();
+      });
+    } catch (error) {
+      console.error('Delete failed:', error);
+    }
+  });
+}

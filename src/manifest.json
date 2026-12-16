@@ -2,9 +2,9 @@
     "manifest_version": 3,
     "name": "__MSG_app_name__",
     "description": "__MSG_app_description__",
-    "version": "1.5.0",
+    "version": "1.5.1",
     "default_locale": "en",
-    "permissions": ["tabs", "scripting", "activeTab", "storage", "webNavigation"],
+    "permissions": ["tabs", "scripting", "activeTab", "storage", "webNavigation", "contextMenus"],
     "host_permissions": [
       "<all_urls>"
     ],
@@ -12,6 +12,14 @@
       "default_icon": "icon/icon16.png",
       "default_popup": "html/popup.html",
       "default_title": "__MSG_app_name__"
+    },
+    "commands": {
+      "_execute_action": {
+        "suggested_key": {
+          "default": "Alt+Shift+R"
+        },
+        "description": "Rename the current tab"
+      }
     },
     "options_page": "html/settings.html",
     "icons": {

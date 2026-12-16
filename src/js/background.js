@@ -1,6 +1,36 @@
 // Modified from windsgone/TabRenameWiz 1.4.0 (46a9a04). See NOTICE.md.
 import { pickBestRule, installTitleGuard } from './utils/matching.js';
 
+const MENU_ID = 'trw-rename-tab';
+
+// One "Rename tab" item. The "tab" context (tab strip menu) exists from Chrome 150; older versions only get the page menu.
+// Keep this to a single item: early Chrome 150 builds crashed with two or more "tab" items.
+chrome.runtime.onInstalled.addListener(() => {
+  const TAB = chrome.contextMenus.ContextType && chrome.contextMenus.ContextType.TAB;
+  const contexts = ['page', TAB].filter(Boolean);
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: MENU_ID,
+      title: 'Rename tab...',
+      contexts: contexts
+    });
+  });
+});
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId !== MENU_ID || !tab) {
+    return;
+  }
+  try {
+    // The popup works on the active tab, so switch to the tab that was clicked first.
+    await chrome.windows.update(tab.windowId, { focused: true });
+    await chrome.tabs.update(tab.id, { active: true });
+    await chrome.action.openPopup({ windowId: tab.windowId });
+  } catch (error) {
+    console.error('Could not open the rename popup:', error);
+  }
+});
+
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status === 'complete' && tab.url) {
     applyCustomizations(tabId, tab.url);
